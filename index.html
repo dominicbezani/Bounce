@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Bounce</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+html,body{
+    overflow:hidden;
+    width:100%;
+    height:100%;
+    background:linear-gradient(#6ec9ff,#dff7ff);
+    touch-action:none;
+}
+
+canvas{
+    display:block;
+    cursor:grab;
+}
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<script>
+
+const canvas=document.getElementById("c");
+const ctx=canvas.getContext("2d");
+
+function resize(){
+    canvas.width=innerWidth;
+    canvas.height=innerHeight;
+}
+resize();
+addEventListener("resize",resize);
+
+const gravity=0.45;
+const balls=[];
+
+class Ball{
+    constructor(x,y){
+        this.x=x;
+        this.y=y;
+        this.r=20+Math.random()*20;
+        this.vx=(Math.random()-0.5)*8;
+        this.vy=(Math.random()-0.5)*8;
+        this.color=`hsl(${Math.random()*360},80%,60%)`;
+    }
+
+    update(){
+        if(this.dragging) return;
+
+        this.vy+=gravity;
+        this.x+=this.vx;
+        this.y+=this.vy;
+
+        if(this.x-this.r<0){
+            this.x=this.r;
+            this.vx*=-0.95;
+        }
+
+        if(this.x+this.r>canvas.width){
+            this.x=canvas.width-this.r;
+            this.vx*=-0.95;
+        }
+
+        if(this.y+this.r>canvas.height){
+            this.y=canvas.height-this.r;
+            this.vy*=-0.9;
+
+            if(Math.abs(this.vy)<0.5) this.vy=0;
+        }
+    }
+
+    draw(){
+        ctx.beginPath();
+        ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
+        ctx.fillStyle=this.color;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(this.x-this.r/3,this.y-this.r/3,this.r/5,0,Math.PI*2);
+        ctx.fillStyle="rgba(255,255,255,.4)";
+        ctx.fill();
+    }
+}
+
+function spawn(x,y){
+    balls.push(new Ball(x,y));
+}
+
+// --- TOUCH + MOUSE DRAG ---
+let dragBall=null;
+let lastX=0;
+let lastY=0;
+
+function getPos(e){
+    if(e.touches) return {x:e.touches[0].clientX,y:e.touches[0].clientY};
+    return {x:e.clientX,y:e.clientY};
+}
+
+function startDrag(x,y){
+    for(let i=balls.length-1;i>=0;i--){
+        let b=balls[i];
+        let dx=x-b.x;
+        let dy=y-b.y;
+        if(dx*dx+dy*dy<b.r*b.r){
+            dragBall=b;
+            b.dragging=true;
+            lastX=x;
+            lastY=y;
+            return true;
+        }
+    }
+    return false;
+}
+
+// MOUSE
+canvas.addEventListener("mousedown",e=>{
+    const {x,y}=getPos(e);
+    if(!startDrag(x,y)) spawn(x,y);
+});
+
+canvas.addEventListener("mousemove",e=>{
+    if(!dragBall) return;
+    const {x,y}=getPos(e);
+
+    dragBall.vx=x-lastX;
+    dragBall.vy=y-lastY;
+    dragBall.x=x;
+    dragBall.y=y;
+
+    lastX=x;
+    lastY=y;
+});
+
+window.addEventListener("mouseup",()=>{
+    if(dragBall) dragBall.dragging=false;
+    dragBall=null;
+});
+
+// TOUCH
+canvas.addEventListener("touchstart",e=>{
+    const {x,y}=getPos(e);
+    if(!startDrag(x,y)) spawn(x,y);
+},{passive:false});
+
+canvas.addEventListener("touchmove",e=>{
+    e.preventDefault();
+    if(!dragBall) return;
+
+    const {x,y}=getPos(e);
+
+    dragBall.vx=x-lastX;
+    dragBall.vy=y-lastY;
+    dragBall.x=x;
+    dragBall.y=y;
+
+    lastX=x;
+    lastY=y;
+},{passive:false});
+
+canvas.addEventListener("touchend",()=>{
+    if(dragBall) dragBall.dragging=false;
+    dragBall=null;
+});
+
+// COLLISION
+function collide(a,b){
+    let dx=b.x-a.x;
+    let dy=b.y-a.y;
+    let dist=Math.hypot(dx,dy);
+    let min=a.r+b.r;
+
+    if(dist<min){
+        let angle=Math.atan2(dy,dx);
+        let overlap=min-dist;
+
+        a.x-=Math.cos(angle)*overlap/2;
+        a.y-=Math.sin(angle)*overlap/2;
+
+        b.x+=Math.cos(angle)*overlap/2;
+        b.y+=Math.sin(angle)*overlap/2;
+
+        [a.vx,b.vx]=[b.vx,a.vx];
+        [a.vy,b.vy]=[b.vy,a.vy];
+    }
+}
+
+// LOOP
+function loop(){
+    requestAnimationFrame(loop);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    for(let i=0;i<balls.length;i++){
+        balls[i].update();
+
+        for(let j=i+1;j<balls.length;j++){
+            collide(balls[i],balls[j]);
+        }
+
+        balls[i].draw();
+    }
+}
+
+loop();
+
+</script>
+
+</body>
+</html>
